@@ -1,10 +1,18 @@
 const STORAGE_KEY = "local_quiz_bank_v1";
+const MODE_LABELS = {
+  none: "未开始",
+  all: "顺序刷题",
+  random: "随机刷题",
+  wrong: "只刷错题"
+};
 
 let questions = [];
 let currentList = [];
 let currentIndex = 0;
 let currentMode = "none";
 let answered = false;
+let deferredInstallPrompt = null;
+let toastTimer = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -16,45 +24,83 @@ function createId() {
   return "q_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
 }
 
+function toNonNegativeNumber(value) {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? number : 0;
+}
+
+function toBoolean(value) {
+  if (typeof value === "string") {
+    return value.toLowerCase() === "true";
+  }
+  return Boolean(value);
+}
+
 function normalizeQuestion(raw) {
-  const q = raw || {};
-  const options = q.options || {};
+  const q = raw && typeof raw === "object" ? raw : {};
+  const options = q.options && typeof q.options === "object" ? q.options : {};
   const answer = String(q.answer || "").trim().toUpperCase();
 
   return {
-    id: q.id || createId(),
-    type: "single",
+    id: String(q.id || createId()),
+    type: q.type || "single",
     question: String(q.question || q.title || "").trim(),
     options: {
-      A: String(options.A ?? q.A ?? q.a ?? "").trim(),
-      B: String(options.B ?? q.B ?? q.b ?? "").trim(),
-      C: String(options.C ?? q.C ?? q.c ?? "").trim(),
-      D: String(options.D ?? q.D ?? q.d ?? "").trim()
+      A: String(options.A ?? options.a ?? q.A ?? q.a ?? "").trim(),
+      B: String(options.B ?? options.b ?? q.B ?? q.b ?? "").trim(),
+      C: String(options.C ?? options.c ?? q.C ?? q.c ?? "").trim(),
+      D: String(options.D ?? options.d ?? q.D ?? q.d ?? "").trim()
     },
     answer: ["A", "B", "C", "D"].includes(answer) ? answer : "",
     explanation: String(q.explanation || q.analysis || q.parse || "").trim(),
-    wrongCount: Number(q.wrongCount || 0),
-    correctCount: Number(q.correctCount || 0),
-    isWrong: Boolean(q.isWrong || false),
-    createdAt: Number(q.createdAt || now()),
-    updatedAt: Number(q.updatedAt || now())
+    wrongCount: toNonNegativeNumber(q.wrongCount),
+    correctCount: toNonNegativeNumber(q.correctCount),
+    isWrong: toBoolean(q.isWrong),
+    createdAt: Number(q.createdAt) || now(),
+    updatedAt: Number(q.updatedAt) || now()
   };
 }
 
 function load() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    questions = saved ? JSON.parse(saved).map(normalizeQuestion) : [];
-  } catch (err) {
+    const parsed = saved ? JSON.parse(saved) : [];
+    questions = Array.isArray(parsed) ? parsed.map(normalizeQuestion) : [];
+  } catch (error) {
     questions = [];
-    alert("读取本地题库失败，已临时加载为空题库。");
+    showToast("读取本地题库失败，已临时显示为空题库。");
   }
   renderAll();
 }
 
-function save() {
+function persist() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(questions));
+}
+
+function save() {
+  persist();
+  syncCurrentList();
   renderAll();
+}
+
+function syncCurrentList() {
+  if (currentMode === "none") return;
+
+  const currentId = currentList[currentIndex]?.id;
+  if (currentMode === "wrong") {
+    currentList = currentList
+      .map(item => questions.find(question => question.id === item.id))
+      .filter(item => item && item.isWrong);
+  } else {
+    currentList = currentList
+      .map(item => questions.find(question => question.id === item.id))
+      .filter(Boolean);
+  }
+
+  const nextIndex = currentList.findIndex(item => item.id === currentId);
+  currentIndex = nextIndex >= 0
+    ? nextIndex
+    : Math.min(currentIndex, Math.max(currentList.length - 1, 0));
 }
 
 function renderAll() {
@@ -64,31 +110,46 @@ function renderAll() {
 }
 
 function renderTopStats() {
-  const wrong = questions.filter(q => q.isWrong).length;
-  $("topStats").textContent = `${questions.length} 题｜错题 ${wrong}`;
+  const wrong = questions.filter(question => question.isWrong).length;
+  $("totalCount").textContent = String(questions.length);
+  $("wrongCount").textContent = String(wrong);
+  $("modeSummary").textContent = MODE_LABELS[currentMode];
 }
 
 function renderPracticeButtons() {
+  const wrongCount = questions.filter(question => question.isWrong).length;
   $("startAllBtn").disabled = questions.length === 0;
   $("startRandomBtn").disabled = questions.length === 0;
-  $("startWrongBtn").disabled = questions.filter(q => q.isWrong).length === 0;
+  $("startWrongBtn").disabled = wrongCount === 0;
+  $("prevBtn").disabled = currentList.length === 0;
+  $("nextBtn").disabled = currentList.length === 0;
+  $("toggleWrongBtn").disabled = currentList.length === 0;
+
+  document.querySelectorAll(".mode-btn").forEach(button => button.classList.remove("active"));
+  const activeButton = {
+    all: $("startAllBtn"),
+    random: $("startRandomBtn"),
+    wrong: $("startWrongBtn")
+  }[currentMode];
+  activeButton?.classList.add("active");
 }
 
 function switchPage(pageId) {
-  document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
-  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
-  $(pageId).classList.add("active");
-  document.querySelector(`.tab[data-page="${pageId}"]`).classList.add("active");
+  document.querySelectorAll(".page").forEach(page => page.classList.remove("active"));
+  document.querySelectorAll(".tab").forEach(tab => tab.classList.remove("active"));
+  $(pageId)?.classList.add("active");
+  document.querySelector(`.tab[data-page="${pageId}"]`)?.classList.add("active");
+  window.scrollTo({top: 0, behavior: "smooth"});
 }
 
 function escapeHtml(text) {
-  return String(text).replace(/[&<>"']/g, (m) => ({
+  return String(text).replace(/[&<>"']/g, character => ({
     "&": "&amp;",
     "<": "&lt;",
     ">": "&gt;",
     '"': "&quot;",
     "'": "&#039;"
-  }[m]));
+  }[character]));
 }
 
 function startPractice(mode) {
@@ -97,25 +158,25 @@ function startPractice(mode) {
 
   if (mode === "all") {
     currentList = [...questions];
-    $("practiceModeText").textContent = "当前模式：顺序刷题";
   } else if (mode === "random") {
     currentList = shuffle([...questions]);
-    $("practiceModeText").textContent = "当前模式：随机刷题";
   } else if (mode === "wrong") {
-    currentList = questions.filter(q => q.isWrong);
-    $("practiceModeText").textContent = "当前模式：只刷错题";
+    currentList = questions.filter(question => question.isWrong);
   }
 
   currentIndex = 0;
+  $("practiceModeText").textContent = MODE_LABELS[mode];
+  renderTopStats();
+  renderPracticeButtons();
   renderQuestion();
 }
 
-function shuffle(arr) {
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
+function shuffle(items) {
+  for (let index = items.length - 1; index > 0; index -= 1) {
+    const randomIndex = Math.floor(Math.random() * (index + 1));
+    [items[index], items[randomIndex]] = [items[randomIndex], items[index]];
   }
-  return arr;
+  return items;
 }
 
 function renderQuestion() {
@@ -126,107 +187,145 @@ function renderQuestion() {
   $("explanationBox").textContent = "";
 
   if (!currentList.length) {
-    $("quizProgress").textContent = "无题目";
-    $("quizCountInfo").textContent = "";
-    $("quizQuestion").textContent = "暂无可刷题目。";
+    $("quizProgress").textContent = currentMode === "none" ? "未开始" : "本模式暂无题目";
+    $("quizCountInfo").textContent = currentMode === "wrong" ? "错题本已清空" : "请选择刷题模式";
+    $("quizProgressBar").style.width = "0";
+    $("quizQuestion").textContent = questions.length
+      ? "当前模式没有可刷题目，请切换模式。"
+      : "暂无题目，请先导入或添加题目。";
     $("optionList").innerHTML = "";
+    $("toggleWrongBtn").textContent = "加入错题";
+    renderPracticeButtons();
     return;
   }
 
-  const q = currentList[currentIndex];
+  const question = currentList[currentIndex];
+  const progress = ((currentIndex + 1) / currentList.length) * 100;
   $("quizProgress").textContent = `第 ${currentIndex + 1} / ${currentList.length} 题`;
-  $("quizCountInfo").textContent = `正确 ${q.correctCount}｜错误 ${q.wrongCount}${q.isWrong ? "｜错题" : ""}`;
-  $("quizQuestion").textContent = q.question || "未填写题干";
+  $("quizCountInfo").textContent = `正确 ${question.correctCount} · 错误 ${question.wrongCount}`;
+  $("quizProgressBar").style.width = `${progress}%`;
+  $("quizQuestion").textContent = question.question || "未填写题干";
+  $("toggleWrongBtn").textContent = question.isWrong ? "移出错题" : "加入错题";
 
-  const letters = ["A", "B", "C", "D"];
-  $("optionList").innerHTML = letters.map(letter => `
-    <button class="option-btn" data-answer="${letter}">
-      <strong>${letter}.</strong> ${escapeHtml(q.options[letter] || "")}
+  $("optionList").innerHTML = ["A", "B", "C", "D"].map(letter => `
+    <button class="option-btn" data-answer="${letter}" type="button">
+      <span class="option-letter">${letter}</span>
+      <span>${escapeHtml(question.options[letter] || "未填写该选项")}</span>
     </button>
   `).join("");
 
-  document.querySelectorAll(".option-btn").forEach(btn => {
-    btn.addEventListener("click", () => answerQuestion(btn.dataset.answer));
+  document.querySelectorAll(".option-btn").forEach(button => {
+    button.addEventListener("click", () => answerQuestion(button.dataset.answer));
   });
+  renderPracticeButtons();
 }
 
 function answerQuestion(choice) {
   if (!currentList.length || answered) return;
   answered = true;
 
-  const q = currentList[currentIndex];
-  const realQuestion = questions.find(item => item.id === q.id);
+  const question = currentList[currentIndex];
+  const storedQuestion = questions.find(item => item.id === question.id);
   const resultBox = $("resultBox");
   const explanationBox = $("explanationBox");
 
-  document.querySelectorAll(".option-btn").forEach(btn => {
-    btn.disabled = true;
-    const letter = btn.dataset.answer;
-    if (q.answer && letter === q.answer) btn.classList.add("correct");
-    if (letter === choice && q.answer && choice !== q.answer) btn.classList.add("wrong");
+  document.querySelectorAll(".option-btn").forEach(button => {
+    button.disabled = true;
+    const letter = button.dataset.answer;
+    if (question.answer && letter === question.answer) {
+      button.classList.add("correct");
+    }
+    if (letter === choice && question.answer && choice !== question.answer) {
+      button.classList.add("wrong");
+    }
   });
 
-  if (!q.answer) {
+  if (!question.answer) {
     resultBox.className = "result-box warn";
-    resultBox.textContent = "这道题还没有设置正确答案，请在题库管理里补充。";
+    resultBox.textContent = "这道题还没有设置正确答案，请在题库管理中编辑补充。";
     return;
   }
 
-  if (choice === q.answer) {
+  if (choice === question.answer) {
     resultBox.className = "result-box good";
-    resultBox.textContent = "回答正确。";
-    if (realQuestion) {
-      realQuestion.correctCount += 1;
+    resultBox.textContent = `回答正确，答案是 ${question.answer}。`;
+    if (storedQuestion) {
+      storedQuestion.correctCount += 1;
       if (currentMode === "wrong") {
-        realQuestion.isWrong = false;
+        storedQuestion.isWrong = false;
+        question.isWrong = false;
       }
-      realQuestion.updatedAt = now();
+      storedQuestion.updatedAt = now();
     }
   } else {
     resultBox.className = "result-box bad";
-    resultBox.textContent = `回答错误。正确答案是 ${q.answer}。`;
-    if (realQuestion) {
-      realQuestion.wrongCount += 1;
-      realQuestion.isWrong = true;
-      realQuestion.updatedAt = now();
+    resultBox.textContent = `回答错误，正确答案是 ${question.answer}。已自动加入错题本。`;
+    if (storedQuestion) {
+      storedQuestion.wrongCount += 1;
+      storedQuestion.isWrong = true;
+      storedQuestion.updatedAt = now();
+      question.isWrong = true;
     }
   }
 
-  if (q.explanation) {
+  if (question.explanation) {
     explanationBox.className = "explanation-box";
-    explanationBox.textContent = "解析：\n" + q.explanation;
+    explanationBox.textContent = "解析\n" + question.explanation;
   }
 
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(questions));
+  persist();
   renderTopStats();
   renderPracticeButtons();
+  $("toggleWrongBtn").textContent = storedQuestion?.isWrong ? "移出错题" : "加入错题";
 }
 
 function nextQuestion() {
   if (!currentList.length) return;
   currentIndex = (currentIndex + 1) % currentList.length;
   renderQuestion();
+  scrollQuizIntoView();
 }
 
 function prevQuestion() {
   if (!currentList.length) return;
   currentIndex = (currentIndex - 1 + currentList.length) % currentList.length;
   renderQuestion();
+  scrollQuizIntoView();
+}
+
+function scrollQuizIntoView() {
+  document.querySelector(".quiz-panel")?.scrollIntoView({behavior: "smooth", block: "start"});
 }
 
 function toggleCurrentWrong() {
   if (!currentList.length) return;
-  const q = currentList[currentIndex];
-  const realQuestion = questions.find(item => item.id === q.id);
-  if (!realQuestion) return;
-  realQuestion.isWrong = !realQuestion.isWrong;
-  realQuestion.updatedAt = now();
-  save();
+  const question = currentList[currentIndex];
+  const storedQuestion = questions.find(item => item.id === question.id);
+  if (!storedQuestion) return;
+
+  storedQuestion.isWrong = !storedQuestion.isWrong;
+  storedQuestion.updatedAt = now();
+  question.isWrong = storedQuestion.isWrong;
+  persist();
+
+  if (currentMode === "wrong" && !storedQuestion.isWrong) {
+    currentList.splice(currentIndex, 1);
+    if (currentIndex >= currentList.length) currentIndex = 0;
+    showToast("已移出错题本");
+    renderAll();
+    renderQuestion();
+    return;
+  }
+
+  showToast(storedQuestion.isWrong ? "已加入错题本" : "已移出错题本");
+  renderAll();
   renderQuestion();
 }
 
 function getFormQuestion() {
   const id = $("editingId").value.trim();
+  const existing = questions.find(question => question.id === id);
+
   return normalizeQuestion({
     id: id || createId(),
     question: $("qQuestion").value,
@@ -238,33 +337,37 @@ function getFormQuestion() {
     },
     answer: $("qAnswer").value,
     explanation: $("qExplanation").value,
-    createdAt: id ? (questions.find(q => q.id === id)?.createdAt || now()) : now(),
+    createdAt: existing?.createdAt || now(),
     updatedAt: now(),
-    wrongCount: id ? (questions.find(q => q.id === id)?.wrongCount || 0) : 0,
-    correctCount: id ? (questions.find(q => q.id === id)?.correctCount || 0) : 0,
-    isWrong: id ? (questions.find(q => q.id === id)?.isWrong || false) : false
+    wrongCount: existing?.wrongCount || 0,
+    correctCount: existing?.correctCount || 0,
+    isWrong: existing?.isWrong || false
   });
 }
 
 function saveFormQuestion() {
-  const q = getFormQuestion();
-  if (!q.question) {
-    alert("题干不能为空。");
+  const question = getFormQuestion();
+  if (!question.question) {
+    showToast("请先填写题干。");
+    $("qQuestion").focus();
     return;
   }
-  if (!q.options.A || !q.options.B || !q.options.C || !q.options.D) {
-    if (!confirm("有选项为空，仍然保存吗？")) return;
+
+  const hasEmptyOption = Object.values(question.options).some(option => !option);
+  if (hasEmptyOption && !confirm("有选项为空，仍然保存吗？")) return;
+
+  const index = questions.findIndex(item => item.id === question.id);
+  const isEditing = index >= 0;
+  if (isEditing) {
+    questions[index] = question;
+  } else {
+    questions.push(question);
   }
 
-  const idx = questions.findIndex(item => item.id === q.id);
-  if (idx >= 0) {
-    questions[idx] = q;
-  } else {
-    questions.push(q);
-  }
   save();
   resetForm();
   switchPage("bankPage");
+  showToast(isEditing ? "题目已更新" : "题目已添加");
 }
 
 function resetForm() {
@@ -280,134 +383,186 @@ function resetForm() {
 }
 
 function editQuestion(id) {
-  const q = questions.find(item => item.id === id);
-  if (!q) return;
-  $("editingId").value = q.id;
-  $("qQuestion").value = q.question;
-  $("optA").value = q.options.A;
-  $("optB").value = q.options.B;
-  $("optC").value = q.options.C;
-  $("optD").value = q.options.D;
-  $("qAnswer").value = q.answer;
-  $("qExplanation").value = q.explanation;
+  const question = questions.find(item => item.id === id);
+  if (!question) return;
+
+  $("editingId").value = question.id;
+  $("qQuestion").value = question.question;
+  $("optA").value = question.options.A;
+  $("optB").value = question.options.B;
+  $("optC").value = question.options.C;
+  $("optD").value = question.options.D;
+  $("qAnswer").value = question.answer;
+  $("qExplanation").value = question.explanation;
   $("formTitle").textContent = "编辑题目";
   switchPage("editPage");
 }
 
 function deleteQuestion(id) {
-  const q = questions.find(item => item.id === id);
-  if (!q) return;
-  if (!confirm("确定删除这道题吗？")) return;
+  const question = questions.find(item => item.id === id);
+  if (!question || !confirm("确定删除这道题吗？此操作不能撤销。")) return;
+
   questions = questions.filter(item => item.id !== id);
   save();
+  renderQuestion();
+  showToast("题目已删除");
+}
+
+function searchableText(question) {
+  return [
+    question.question,
+    question.answer,
+    question.explanation,
+    ...Object.values(question.options)
+  ].join(" ").toLowerCase();
 }
 
 function renderBankList() {
+  const bankList = $("bankList");
+  if (!bankList) return;
+
   const keyword = ($("searchInput")?.value || "").trim().toLowerCase();
   const list = keyword
-    ? questions.filter(q => JSON.stringify(q).toLowerCase().includes(keyword))
+    ? questions.filter(question => searchableText(question).includes(keyword))
     : questions;
 
-  if (!$("bankList")) return;
+  $("bankResultCount").textContent = keyword
+    ? `${list.length} / ${questions.length} 道题`
+    : `${list.length} 道题`;
 
   if (!list.length) {
-    $("bankList").innerHTML = `<div class="muted">暂无题目。</div>`;
+    bankList.innerHTML = `<div class="empty-state">${keyword ? "没有找到匹配的题目。" : "题库还是空的，请先导入或添加题目。"}</div>`;
     return;
   }
 
-  $("bankList").innerHTML = list.map((q, index) => `
-    <div class="bank-item">
-      <div class="bank-item-title">${index + 1}. ${escapeHtml(q.question || "未填写题干")}</div>
-      <div class="bank-item-meta">
-        答案：${q.answer || "未设置"}｜
-        正确：${q.correctCount}｜
-        错误：${q.wrongCount}｜
-        ${q.isWrong ? "错题" : "普通题"}
-      </div>
-      <div class="small muted">
-        A. ${escapeHtml(q.options.A)}　B. ${escapeHtml(q.options.B)}　C. ${escapeHtml(q.options.C)}　D. ${escapeHtml(q.options.D)}
-      </div>
-      <div class="bank-item-actions">
-        <button onclick="editQuestion('${q.id}')">编辑</button>
-        <button class="secondary" onclick="markWrong('${q.id}')">${q.isWrong ? "移出错题" : "加入错题"}</button>
-        <button class="danger" onclick="deleteQuestion('${q.id}')">删除</button>
-      </div>
-    </div>
-  `).join("");
+  bankList.innerHTML = list.map((question, index) => {
+    const answerText = question.answer
+      ? `${question.answer}. ${escapeHtml(question.options[question.answer] || "")}`
+      : "未设置";
+
+    return `
+      <article class="bank-item">
+        <div class="bank-item-head">
+          <div class="bank-item-title"><span class="question-number">${index + 1}.</span>${escapeHtml(question.question || "未填写题干")}</div>
+          <span class="status-badge ${question.isWrong ? "wrong" : ""}">${question.isWrong ? "错题" : "普通题"}</span>
+        </div>
+        <div class="bank-answer">正确答案：${answerText}</div>
+        <div class="bank-options">
+          ${["A", "B", "C", "D"].map(letter => `<span>${letter}. ${escapeHtml(question.options[letter] || "未填写")}</span>`).join("")}
+        </div>
+        <div class="bank-stats">
+          <span class="count-chip">答对 ${question.correctCount} 次</span>
+          <span class="count-chip">答错 ${question.wrongCount} 次</span>
+        </div>
+        <div class="bank-item-actions">
+          <button type="button" data-action="edit" data-id="${escapeHtml(question.id)}">编辑</button>
+          <button type="button" class="secondary" data-action="wrong" data-id="${escapeHtml(question.id)}">${question.isWrong ? "移出错题" : "加入错题"}</button>
+          <button type="button" class="danger" data-action="delete" data-id="${escapeHtml(question.id)}">删除</button>
+        </div>
+      </article>
+    `;
+  }).join("");
+}
+
+function handleBankAction(event) {
+  const button = event.target.closest("button[data-action]");
+  if (!button) return;
+
+  const {action, id} = button.dataset;
+  if (action === "edit") editQuestion(id);
+  if (action === "wrong") markWrong(id);
+  if (action === "delete") deleteQuestion(id);
 }
 
 function markWrong(id) {
-  const q = questions.find(item => item.id === id);
-  if (!q) return;
-  q.isWrong = !q.isWrong;
-  q.updatedAt = now();
+  const question = questions.find(item => item.id === id);
+  if (!question) return;
+
+  question.isWrong = !question.isWrong;
+  question.updatedAt = now();
   save();
+  renderQuestion();
+  showToast(question.isWrong ? "已加入错题本" : "已移出错题本");
 }
 
-function importQuestions(rawList) {
-  const list = Array.isArray(rawList) ? rawList : rawList.questions;
+function importQuestions(rawData) {
+  const list = Array.isArray(rawData)
+    ? rawData
+    : rawData && typeof rawData === "object"
+      ? rawData.questions
+      : null;
+
   if (!Array.isArray(list)) {
-    throw new Error("JSON 必须是数组，或包含 questions 数组。");
+    throw new Error("JSON 必须是题目数组，或包含 questions 数组。");
   }
 
-  const normalized = list.map(normalizeQuestion).filter(q => q.question);
+  const normalized = list.map(normalizeQuestion).filter(question => question.question);
   if (!normalized.length) {
-    throw new Error("没有找到有效题目。");
+    throw new Error("没有找到包含题干的有效题目。");
   }
 
   let added = 0;
   let updated = 0;
 
-  normalized.forEach(q => {
-    const existingIndex = questions.findIndex(item => item.id === q.id);
+  normalized.forEach(question => {
+    const existingIndex = questions.findIndex(item => item.id === question.id);
     if (existingIndex >= 0) {
-      questions[existingIndex] = {...questions[existingIndex], ...q, updatedAt: now()};
-      updated++;
-    } else {
-      if (questions.some(item => item.question === q.question)) {
-        q.id = createId();
-      }
-      questions.push(q);
-      added++;
+      questions[existingIndex] = {
+        ...questions[existingIndex],
+        ...question,
+        updatedAt: now()
+      };
+      updated += 1;
+      return;
     }
+
+    if (questions.some(item => item.question === question.question)) {
+      question.id = createId();
+    }
+    questions.push(question);
+    added += 1;
   });
 
   save();
   return {added, updated, total: normalized.length};
 }
 
-function logImport(message) {
-  $("importLog").textContent = message;
+function logImport(message, type = "info") {
+  const log = $("importLog");
+  log.textContent = message;
+  log.className = `notice ${type}`;
 }
 
 async function importJsonFile() {
   const file = $("jsonFileInput").files[0];
   if (!file) {
-    alert("请先选择 JSON 文件。");
+    logImport("请先选择一个 JSON 文件。", "error");
     return;
   }
+
   try {
     const text = await file.text();
-    const data = JSON.parse(text);
-    const result = importQuestions(data);
-    logImport(`导入完成：新增 ${result.added}，更新 ${result.updated}，共处理 ${result.total} 道题。`);
-  } catch (err) {
-    logImport("导入失败：" + err.message);
+    const result = importQuestions(JSON.parse(text));
+    logImport(`导入成功：新增 ${result.added} 道，更新 ${result.updated} 道，共处理 ${result.total} 道题。`, "success");
+    $("jsonFileInput").value = "";
+    $("fileNameText").textContent = "尚未选择文件";
+  } catch (error) {
+    logImport(`导入失败：${error.message}`, "error");
   }
 }
 
 function importPaste() {
+  const text = $("jsonPasteArea").value.trim();
+  if (!text) {
+    logImport("请先粘贴 JSON 内容。", "error");
+    return;
+  }
+
   try {
-    const text = $("jsonPasteArea").value.trim();
-    if (!text) {
-      alert("请先粘贴 JSON。");
-      return;
-    }
-    const data = JSON.parse(text);
-    const result = importQuestions(data);
-    logImport(`导入完成：新增 ${result.added}，更新 ${result.updated}，共处理 ${result.total} 道题。`);
-  } catch (err) {
-    logImport("导入失败：" + err.message);
+    const result = importQuestions(JSON.parse(text));
+    logImport(`导入成功：新增 ${result.added} 道，更新 ${result.updated} 道，共处理 ${result.total} 道题。`, "success");
+  } catch (error) {
+    logImport(`导入失败：${error.message}`, "error");
   }
 }
 
@@ -415,58 +570,83 @@ function exportJson() {
   const data = JSON.stringify(questions, null, 2);
   const blob = new Blob([data], {type: "application/json;charset=utf-8"});
   const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
+  const link = document.createElement("a");
   const date = new Date().toISOString().slice(0, 10);
-  a.href = url;
-  a.download = `题库备份_${date}.json`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+
+  link.href = url;
+  link.download = `题库备份_${date}.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
   URL.revokeObjectURL(url);
+  logImport(`已导出 ${questions.length} 道题的 JSON 备份。`, "success");
 }
 
 async function copyJson() {
   const data = JSON.stringify(questions, null, 2);
   try {
     await navigator.clipboard.writeText(data);
-    logImport("已复制当前题库 JSON。");
-  } catch (err) {
+    logImport("已复制当前题库 JSON。", "success");
+  } catch (error) {
     $("jsonPasteArea").value = data;
-    logImport("浏览器不允许直接复制，已把 JSON 放到上方输入框。");
+    logImport("浏览器未允许直接复制，JSON 已放入上方文本框。", "info");
   }
 }
 
 function clearAll() {
-  if (!questions.length) return;
-  const ok1 = confirm("确定清空全部题库吗？这个操作不能撤销。请先导出备份。");
-  if (!ok1) return;
-  const ok2 = confirm("再次确认：真的清空全部题目？");
-  if (!ok2) return;
+  if (!questions.length) {
+    showToast("题库已经是空的");
+    return;
+  }
+
+  const confirmed = confirm("确定清空全部题库吗？此操作不能撤销，请先导出 JSON 备份。");
+  if (!confirmed) return;
+
   questions = [];
-  save();
   currentList = [];
+  currentIndex = 0;
+  currentMode = "none";
+  $("practiceModeText").textContent = "尚未开始";
+  save();
   renderQuestion();
+  showToast("题库已清空");
 }
 
-function loadSample() {
-  const sample = [
-    {
-      id: "sample_001",
-      type: "single",
-      question: "瓷绝缘子的绝缘电阻宜用（ ）V绝缘电阻表进行测量，电阻值应大于500MΩ。",
-      options: {
-        A: "500",
-        B: "1000",
-        C: "2500",
-        D: "5000"
-      },
-      answer: "",
-      explanation: "示例题。请根据你的题库答案补充正确选项。"
-    }
-  ];
+function showToast(message) {
+  const toast = $("toast");
+  if (!toast) return;
+  clearTimeout(toastTimer);
+  toast.textContent = message;
+  toast.classList.remove("hidden");
+  toastTimer = setTimeout(() => toast.classList.add("hidden"), 2400);
+}
 
-  const result = importQuestions(sample);
-  logImport(`示例题导入完成：新增 ${result.added}，更新 ${result.updated}。`);
+function setupPwa() {
+  if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
+    navigator.serviceWorker.register("./service-worker.js").catch(() => {
+      console.warn("Service worker 注册失败，页面仍可正常使用。");
+    });
+  }
+
+  window.addEventListener("beforeinstallprompt", event => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    $("installAppBtn").classList.remove("hidden");
+  });
+
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    $("installAppBtn").classList.add("hidden");
+    showToast("应用已安装");
+  });
+}
+
+async function installApp() {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  $("installAppBtn").classList.add("hidden");
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -484,15 +664,23 @@ document.addEventListener("DOMContentLoaded", () => {
   $("saveQuestionBtn").addEventListener("click", saveFormQuestion);
   $("resetFormBtn").addEventListener("click", resetForm);
 
+  $("jsonFileInput").addEventListener("change", event => {
+    $("fileNameText").textContent = event.target.files[0]?.name || "尚未选择文件";
+  });
   $("importJsonBtn").addEventListener("click", importJsonFile);
   $("importPasteBtn").addEventListener("click", importPaste);
-  $("clearPasteBtn").addEventListener("click", () => $("jsonPasteArea").value = "");
+  $("clearPasteBtn").addEventListener("click", () => {
+    $("jsonPasteArea").value = "";
+    $("jsonPasteArea").focus();
+  });
   $("exportJsonBtn").addEventListener("click", exportJson);
   $("copyJsonBtn").addEventListener("click", copyJson);
   $("clearAllBtn").addEventListener("click", clearAll);
-  $("loadSampleBtn").addEventListener("click", loadSample);
   $("searchInput").addEventListener("input", renderBankList);
+  $("bankList").addEventListener("click", handleBankAction);
+  $("installAppBtn").addEventListener("click", installApp);
 
   load();
   renderQuestion();
+  setupPwa();
 });

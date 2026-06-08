@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="本地刷题图标">
+  <defs>
+    <linearGradient id="bg" x1="80" y1="55" x2="430" y2="465" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5278ec"/>
+      <stop offset="1" stop-color="#2446bb"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="118" fill="url(#bg)"/>
+  <rect x="116" y="88" width="280" height="336" rx="54" fill="#fff"/>
+  <rect x="154" y="143" width="44" height="44" rx="13" fill="#eaf8f0"/>
+  <path d="m166 164 9 9 15-19" fill="none" stroke="#177245" stroke-linecap="round" stroke-linejoin="round" stroke-width="9"/>
+  <rect x="218" y="151" width="130" height="15" rx="7.5" fill="#cbd4f2"/>
+  <rect x="154" y="225" width="44" height="44" rx="13" fill="#eef2ff"/>
+  <path d="m166 246 9 9 15-19" fill="none" stroke="#3157d5" stroke-linecap="round" stroke-linejoin="round" stroke-width="9"/>
+  <rect x="218" y="233" width="130" height="15" rx="7.5" fill="#cbd4f2"/>
+  <rect x="154" y="307" width="44" height="44" rx="13" fill="#eef2ff"/>
+  <path d="m166 328 9 9 15-19" fill="none" stroke="#3157d5" stroke-linecap="round" stroke-linejoin="round" stroke-width="9"/>
+  <rect x="218" y="315" width="102" height="15" rx="7.5" fill="#cbd4f2"/>
+</svg>
