@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>本地刷题器</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <h1>本地刷题器</h1>
+      <p>纯本地使用，题库保存在当前浏览器中。</p>
+    </div>
+    <div class="stats-pill" id="topStats">0 题</div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-page="practicePage">开始刷题</button>
+    <button class="tab" data-page="importPage">导入/导出</button>
+    <button class="tab" data-page="editPage">添加/编辑</button>
+    <button class="tab" data-page="bankPage">题库管理</button>
+  </nav>
+
+  <main>
+    <section id="practicePage" class="page active">
+      <div class="panel">
+        <div class="row gap">
+          <button id="startAllBtn">顺序刷题</button>
+          <button id="startRandomBtn">随机刷题</button>
+          <button id="startWrongBtn">只刷错题</button>
+        </div>
+        <div class="small muted" id="practiceModeText">请选择刷题模式。</div>
+      </div>
+
+      <div class="panel quiz-panel">
+        <div class="quiz-meta">
+          <span id="quizProgress">未开始</span>
+          <span id="quizCountInfo"></span>
+        </div>
+        <h2 id="quizQuestion" class="question-text">暂无题目。请先导入题库。</h2>
+        <div id="optionList" class="option-list"></div>
+        <div id="resultBox" class="result-box hidden"></div>
+        <div id="explanationBox" class="explanation-box hidden"></div>
+        <div class="row gap wrap">
+          <button id="prevBtn">上一题</button>
+          <button id="nextBtn">下一题</button>
+          <button id="toggleWrongBtn">加入/移出错题</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="importPage" class="page">
+      <div class="panel">
+        <h2>导入 JSON 题库</h2>
+        <p class="muted">你把截图发给 ChatGPT 后，让它整理成 JSON 文件。然后在这里导入。</p>
+        <input type="file" id="jsonFileInput" accept=".json,application/json" />
+        <div class="row gap wrap">
+          <button id="importJsonBtn">导入 JSON 文件</button>
+          <button id="loadSampleBtn">导入示例题</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>粘贴 JSON 导入</h2>
+        <textarea id="jsonPasteArea" placeholder='可以粘贴题库 JSON，例如：[{"question":"...","options":{"A":"...","B":"...","C":"...","D":"..."},"answer":"A"}]'></textarea>
+        <div class="row gap wrap">
+          <button id="importPasteBtn">从粘贴内容导入</button>
+          <button id="clearPasteBtn" class="secondary">清空输入框</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>导出/备份</h2>
+        <p class="muted">建议经常导出备份。localStorage 是浏览器本地数据，换浏览器或清理缓存可能会丢。</p>
+        <div class="row gap wrap">
+          <button id="exportJsonBtn">导出当前题库 JSON</button>
+          <button id="copyJsonBtn">复制当前题库 JSON</button>
+        </div>
+        <pre id="importLog" class="log"></pre>
+      </div>
+    </section>
+
+    <section id="editPage" class="page">
+      <div class="panel">
+        <h2 id="formTitle">添加题目</h2>
+        <input type="hidden" id="editingId" />
+        <label>题干</label>
+        <textarea id="qQuestion" placeholder="请输入题干"></textarea>
+
+        <div class="grid2">
+          <div>
+            <label>A</label>
+            <input id="optA" placeholder="选项 A" />
+          </div>
+          <div>
+            <label>B</label>
+            <input id="optB" placeholder="选项 B" />
+          </div>
+          <div>
+            <label>C</label>
+            <input id="optC" placeholder="选项 C" />
+          </div>
+          <div>
+            <label>D</label>
+            <input id="optD" placeholder="选项 D" />
+          </div>
+        </div>
+
+        <label>正确答案</label>
+        <select id="qAnswer">
+          <option value="">未设置</option>
+          <option value="A">A</option>
+          <option value="B">B</option>
+          <option value="C">C</option>
+          <option value="D">D</option>
+        </select>
+
+        <label>解析，可不填</label>
+        <textarea id="qExplanation" placeholder="解析、记忆点、来源等"></textarea>
+
+        <div class="row gap wrap">
+          <button id="saveQuestionBtn">保存题目</button>
+          <button id="resetFormBtn" class="secondary">清空表单</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="bankPage" class="page">
+      <div class="panel">
+        <div class="row between wrap">
+          <h2>题库管理</h2>
+          <div class="row gap wrap">
+            <input id="searchInput" placeholder="搜索题干/选项" />
+            <button id="clearAllBtn" class="danger">清空题库</button>
+          </div>
+        </div>
+        <div id="bankList" class="bank-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>数据只保存在本机浏览器。</span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
