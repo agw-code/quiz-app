@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#3157d5" />
-  <meta name="description" content="一个纯本地、无需账号的手机刷题 PWA，题库数据只保存在当前浏览器。" />
+  <meta name="description" content="纯本地、无账号、支持多题库和模拟考试的刷题 PWA，题库数据只保存在当前浏览器。" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="本地刷题" />
@@ -12,93 +12,107 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=7" />
 </head>
 <body>
-  <header class="app-header">
+  <header id="mainHeader" class="app-header">
     <div class="header-content">
       <div class="brand-row">
         <div>
           <p class="eyebrow">LOCAL QUIZ</p>
           <h1>本地刷题</h1>
-          <p class="header-copy">无需账号，题库只保存在当前浏览器。</p>
+          <p class="header-copy">多题库、专用刷题页、模拟考试。数据只保存在当前浏览器。</p>
         </div>
         <button id="installAppBtn" class="install-btn hidden" type="button">安装应用</button>
       </div>
 
       <div class="stats-grid" aria-label="题库概况">
         <div class="stat-card">
+          <span class="stat-label">题库数</span>
+          <strong id="bankCountText">0</strong>
+        </div>
+        <div class="stat-card">
           <span class="stat-label">总题数</span>
-          <strong id="totalCount">0</strong>
+          <strong id="totalQuestionText">0</strong>
         </div>
         <div class="stat-card">
           <span class="stat-label">错题数</span>
-          <strong id="wrongCount">0</strong>
+          <strong id="totalWrongText">0</strong>
         </div>
         <div class="stat-card stat-card-wide">
-          <span class="stat-label">当前模式</span>
-          <strong id="modeSummary">未开始</strong>
+          <span class="stat-label">当前题库</span>
+          <strong id="activeBankText">未选择</strong>
         </div>
       </div>
     </div>
   </header>
 
-  <main>
-    <section id="practicePage" class="page active" aria-labelledby="practiceTab">
-      <div class="panel mode-panel">
-        <div class="section-heading">
-          <div>
-            <p class="section-kicker">选择模式</p>
-            <h2>今天想怎么刷？</h2>
+  <main id="appMain">
+    <section id="bankPage" class="page active">
+      <div id="bankListView">
+        <div class="panel">
+          <div class="section-heading">
+            <div>
+              <p class="section-kicker">题库</p>
+              <h2>我的题库</h2>
+            </div>
+            <span id="bankListSummary" class="mode-status">0 个题库</span>
           </div>
-          <span class="mode-status" id="practiceModeText">尚未开始</span>
-        </div>
-        <div class="mode-grid">
-          <button id="startAllBtn" class="mode-btn" type="button">
-            <span class="mode-icon" aria-hidden="true">1</span>
-            <span><strong>顺序刷题</strong><small>按题库顺序练习</small></span>
-          </button>
-          <button id="startRandomBtn" class="mode-btn" type="button">
-            <span class="mode-icon" aria-hidden="true">R</span>
-            <span><strong>随机刷题</strong><small>打乱顺序练习</small></span>
-          </button>
-          <button id="startWrongBtn" class="mode-btn" type="button">
-            <span class="mode-icon" aria-hidden="true">!</span>
-            <span><strong>只刷错题</strong><small>集中复习错题本</small></span>
-          </button>
+          <div class="quick-create">
+            <input id="quickBankName" type="text" placeholder="新题库名称，例如：法律基础" />
+            <button id="quickCreateBankBtn" type="button">创建空题库</button>
+          </div>
+          <div id="bankList" class="bank-card-list"></div>
         </div>
       </div>
 
-      <div class="panel quiz-panel">
-        <div class="quiz-meta">
-          <span id="quizProgress">未开始</span>
-          <span id="quizCountInfo">请选择上方模式</span>
-        </div>
-        <div class="progress-track" aria-hidden="true">
-          <span id="quizProgressBar"></span>
-        </div>
-        <h2 id="quizQuestion" class="question-text">暂无题目，请先导入或添加题目。</h2>
-        <div id="optionList" class="option-list"></div>
-        <div id="resultBox" class="result-box hidden" role="status" aria-live="polite"></div>
-        <div id="explanationBox" class="explanation-box hidden"></div>
-
-        <div class="quiz-actions">
-          <button id="prevBtn" class="secondary action-btn" type="button">上一题</button>
-          <button id="toggleWrongBtn" class="ghost action-btn" type="button">加入错题</button>
-          <button id="nextBtn" class="action-btn next-btn" type="button">下一题</button>
+      <div id="bankDetailView" class="hidden">
+        <div class="panel bank-detail-panel">
+          <button id="backToBankListBtn" class="text-back" type="button">← 返回题库列表</button>
+          <div id="bankDetailContent"></div>
         </div>
       </div>
     </section>
 
-    <section id="importPage" class="page" aria-labelledby="importTab">
+    <section id="importPage" class="page">
       <div class="panel">
         <div class="section-heading compact">
           <div>
-            <p class="section-kicker">文件导入</p>
+            <p class="section-kicker">导入</p>
             <h2>导入 JSON 题库</h2>
           </div>
         </div>
-        <p class="muted">选择你自己准备并有权使用的 JSON 文件。导入后数据只写入当前浏览器。</p>
+        <p class="muted">导入前请选择创建新题库，或追加到已有题库。重复 id 默认跳过，也可以选择更新重复题。</p>
+
+        <div class="import-target-grid">
+          <label class="radio-card">
+            <input id="importModeNew" type="radio" name="importMode" value="new" checked />
+            <span>
+              <strong>创建新题库</strong>
+              <small>导入时使用下面输入的题库名称</small>
+            </span>
+          </label>
+          <label class="radio-card">
+            <input id="importModeAppend" type="radio" name="importMode" value="append" />
+            <span>
+              <strong>追加到已有题库</strong>
+              <small>适合分批导入同一套资料</small>
+            </span>
+          </label>
+        </div>
+
+        <label for="importNewBankName">新题库名称</label>
+        <input id="importNewBankName" type="text" placeholder="例如：2026 模拟题" />
+
+        <label for="importTargetBank">已有题库</label>
+        <select id="importTargetBank"></select>
+
+        <label for="duplicateMode">重复 id 处理</label>
+        <select id="duplicateMode">
+          <option value="skip" selected>默认跳过重复 id</option>
+          <option value="update">更新重复题</option>
+        </select>
+
         <label class="file-picker" for="jsonFileInput">
           <span>选择 JSON 文件</span>
           <small id="fileNameText">尚未选择文件</small>
@@ -110,7 +124,7 @@
       <div class="panel">
         <div class="section-heading compact">
           <div>
-            <p class="section-kicker">文本导入</p>
+            <p class="section-kicker">粘贴导入</p>
             <h2>粘贴 JSON</h2>
           </div>
         </div>
@@ -121,21 +135,26 @@
         </div>
       </div>
 
+      <div id="importLog" class="notice hidden" role="status" aria-live="polite"></div>
+
       <div class="panel">
         <div class="section-heading compact">
           <div>
-            <p class="section-kicker">本地备份</p>
-            <h2>导出题库</h2>
+            <p class="section-kicker">导出</p>
+            <h2>本地备份</h2>
           </div>
         </div>
-        <p class="muted">换浏览器、清理网站数据或重装系统都可能导致本地题库丢失，建议经常导出备份。</p>
+        <p class="muted">当前题库导出为兼容旧结构的题目数组；全部备份会包含所有题库、设置和考试记录。</p>
         <div class="button-row">
-          <button id="exportJsonBtn" type="button">导出 JSON</button>
-          <button id="copyJsonBtn" class="secondary" type="button">复制 JSON</button>
+          <button id="exportCurrentBankBtn" type="button">导出当前题库 JSON</button>
+          <button id="copyCurrentBankBtn" class="secondary" type="button">复制当前题库 JSON</button>
+        </div>
+        <div class="button-row">
+          <button id="exportFullBackupBtn" type="button">导出全部题库备份</button>
+          <label class="inline-file-button" for="restoreBackupInput">恢复全部备份</label>
+          <input class="visually-hidden" type="file" id="restoreBackupInput" accept=".json,application/json" />
         </div>
       </div>
-
-      <div id="importLog" class="notice hidden" role="status" aria-live="polite"></div>
 
       <div class="panel about-panel">
         <div class="section-heading compact">
@@ -145,103 +164,219 @@
           </div>
         </div>
         <ul class="about-list">
-          <li>本工具不提供、上传或内置正式题库。</li>
+          <li>本工具不提供、上传或内置任何正式题库。</li>
           <li>请只导入你自行整理并有权使用的题库内容。</li>
-          <li>题库和答题记录默认保存在当前浏览器的本地存储中。</li>
-          <li>建议经常导出 JSON 备份，避免浏览器数据被清理后无法恢复。</li>
+          <li>题库、设置、错题和考试记录默认保存在当前浏览器 localStorage 中。</li>
+          <li>清理浏览器数据可能导致题库丢失，建议经常导出 JSON 备份。</li>
         </ul>
       </div>
     </section>
 
-    <section id="editPage" class="page" aria-labelledby="editTab">
+    <section id="settingsPage" class="page">
       <div class="panel">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">设置</p>
+            <h2>刷题偏好</h2>
+          </div>
+          <button id="settingsReturnBtn" class="secondary hidden" type="button">返回刷题</button>
+        </div>
+
+        <label for="autoNextDelay">答对后自动跳转时间</label>
+        <select id="autoNextDelay">
+          <option value="0">0 秒</option>
+          <option value="0.3">0.3 秒</option>
+          <option value="0.5">0.5 秒</option>
+          <option value="1">1 秒</option>
+          <option value="2">2 秒</option>
+        </select>
+
+        <label class="switch-row" for="soundEnabled">
+          <span>
+            <strong>答题音效</strong>
+            <small>使用 Web Audio API 生成，不依赖外部音频文件</small>
+          </span>
+          <input id="soundEnabled" type="checkbox" />
+        </label>
+
+        <label for="soundVolume">音效音量</label>
+        <select id="soundVolume">
+          <option value="low">低</option>
+          <option value="medium">中</option>
+          <option value="high">高</option>
+        </select>
+
+        <label for="fontSize">字体大小</label>
+        <select id="fontSize">
+          <option value="small">小</option>
+          <option value="medium">中</option>
+          <option value="large">大</option>
+        </select>
+
+        <label class="switch-row" for="shuffleOptions">
+          <span>
+            <strong>选项乱序</strong>
+            <small>新开始的练习或考试会按题随机打乱选项显示顺序</small>
+          </span>
+          <input id="shuffleOptions" type="checkbox" />
+        </label>
+
+        <div class="button-row">
+          <button id="saveSettingsBtn" type="button">保存设置</button>
+        </div>
+
+        <div class="notice warn-zone">
+          <strong>练习进度</strong>
+          <p class="muted">清空所有题库的练习会话、答题卡临时状态，以及题目的练习统计。不会删除题库、收藏夹、考试记录和设置。</p>
+          <button id="clearPracticeProgressBtn" class="danger" type="button">清空练习进度</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="practicePage" class="page practice-screen">
+      <div id="practiceContent"></div>
+    </section>
+
+    <section id="examConfigPage" class="page">
+      <div class="panel">
+        <button id="backFromExamConfigBtn" class="text-back" type="button">← 返回题库详情</button>
+        <div id="examConfigContent"></div>
+      </div>
+    </section>
+
+    <section id="examResultPage" class="page">
+      <div class="panel">
+        <div id="examResultContent"></div>
+      </div>
+    </section>
+
+    <section id="examReviewPage" class="page">
+      <div class="panel">
+        <div id="examReviewContent"></div>
+      </div>
+    </section>
+
+    <section id="examHistoryPage" class="page">
+      <div class="panel">
+        <button id="backFromExamHistoryBtn" class="text-back" type="button">← 返回题库详情</button>
+        <div id="examHistoryContent"></div>
+      </div>
+    </section>
+
+    <section id="favoriteFoldersPage" class="page">
+      <div class="panel">
+        <button id="backFromFavoriteFoldersBtn" class="text-back" type="button">← 返回题库详情</button>
+        <div id="favoriteFoldersContent"></div>
+      </div>
+    </section>
+
+    <section id="searchPage" class="page">
+      <div class="panel">
+        <button id="backFromSearchBtn" class="text-back" type="button">← 返回题库详情</button>
+        <div id="searchContent"></div>
+      </div>
+    </section>
+
+    <section id="questionFormPage" class="page">
+      <div class="panel">
+        <button id="backFromQuestionFormBtn" class="text-back" type="button">← 返回题库详情</button>
         <div class="section-heading compact">
           <div>
-            <p class="section-kicker">手动录入</p>
-            <h2 id="formTitle">添加题目</h2>
+            <p class="section-kicker">题目</p>
+            <h2 id="questionFormTitle">添加题目</h2>
           </div>
         </div>
-        <input type="hidden" id="editingId" />
-        <label for="qQuestion">题干</label>
-        <textarea id="qQuestion" rows="5" placeholder="请输入题干"></textarea>
-
+        <label for="questionTypeInput">题型</label>
+        <input id="questionTypeInput" type="text" placeholder="single / 判断题 / 多选题等" />
+        <label for="questionTextInput">题干</label>
+        <textarea id="questionTextInput" rows="5" placeholder="请输入题干"></textarea>
         <div class="option-form-grid">
           <div>
-            <label for="optA">选项 A</label>
-            <input id="optA" placeholder="输入选项 A" />
+            <label for="optionAInput">选项 A</label>
+            <input id="optionAInput" type="text" />
           </div>
           <div>
-            <label for="optB">选项 B</label>
-            <input id="optB" placeholder="输入选项 B" />
+            <label for="optionBInput">选项 B</label>
+            <input id="optionBInput" type="text" />
           </div>
           <div>
-            <label for="optC">选项 C</label>
-            <input id="optC" placeholder="输入选项 C" />
+            <label for="optionCInput">选项 C</label>
+            <input id="optionCInput" type="text" />
           </div>
           <div>
-            <label for="optD">选项 D</label>
-            <input id="optD" placeholder="输入选项 D" />
+            <label for="optionDInput">选项 D</label>
+            <input id="optionDInput" type="text" />
           </div>
         </div>
-
-        <label for="qAnswer">正确答案</label>
-        <select id="qAnswer">
+        <label for="answerInput">正确答案</label>
+        <select id="answerInput">
           <option value="">未设置</option>
           <option value="A">A</option>
           <option value="B">B</option>
           <option value="C">C</option>
           <option value="D">D</option>
         </select>
-
-        <label for="qExplanation">解析（可不填）</label>
-        <textarea id="qExplanation" rows="4" placeholder="解析、记忆点、来源等"></textarea>
-
-        <div class="button-row form-actions">
+        <label for="explanationInput">解析</label>
+        <textarea id="explanationInput" rows="4" placeholder="可选"></textarea>
+        <div class="button-row">
           <button id="saveQuestionBtn" type="button">保存题目</button>
-          <button id="resetFormBtn" class="secondary" type="button">清空表单</button>
+          <button id="deleteQuestionBtn" class="danger hidden" type="button">删除题目</button>
         </div>
-      </div>
-    </section>
-
-    <section id="bankPage" class="page" aria-labelledby="bankTab">
-      <div class="panel bank-panel">
-        <div class="section-heading">
-          <div>
-            <p class="section-kicker">本地题库</p>
-            <h2>题库管理</h2>
-          </div>
-          <span id="bankResultCount" class="mode-status">0 道题</span>
-        </div>
-        <label class="search-box" for="searchInput">
-          <span aria-hidden="true">⌕</span>
-          <input id="searchInput" type="search" placeholder="搜索题干、选项、答案或解析" />
-        </label>
-        <div id="bankList" class="bank-list"></div>
-        <button id="clearAllBtn" class="danger-outline full-btn clear-bank-btn" type="button">清空全部题库</button>
       </div>
     </section>
   </main>
 
-  <nav class="bottom-nav" aria-label="主要功能">
-    <button id="practiceTab" class="tab active" data-page="practicePage" type="button">
-      <span class="tab-icon" aria-hidden="true">✓</span>
-      <span>刷题</span>
+  <nav id="bottomNav" class="bottom-nav" aria-label="主导航">
+    <button class="tab active" data-page="bankPage" type="button">
+      <span class="tab-icon" aria-hidden="true">□</span>
+      <span>题库</span>
     </button>
-    <button id="importTab" class="tab" data-page="importPage" type="button">
-      <span class="tab-icon" aria-hidden="true">⇅</span>
+    <button class="tab" data-page="importPage" type="button">
+      <span class="tab-icon" aria-hidden="true">↕</span>
       <span>导入导出</span>
     </button>
-    <button id="editTab" class="tab" data-page="editPage" type="button">
-      <span class="tab-icon" aria-hidden="true">＋</span>
-      <span>添加</span>
-    </button>
-    <button id="bankTab" class="tab" data-page="bankPage" type="button">
-      <span class="tab-icon" aria-hidden="true">▤</span>
-      <span>题库</span>
+    <button class="tab" data-page="settingsPage" type="button">
+      <span class="tab-icon" aria-hidden="true">⚙</span>
+      <span>设置</span>
     </button>
   </nav>
 
+  <div id="answerCardOverlay" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <p class="section-kicker">答题卡</p>
+          <h2 id="answerCardTitle">答题进度</h2>
+        </div>
+        <button id="closeAnswerCardBtn" class="ghost" type="button">关闭</button>
+      </div>
+      <div id="answerCardSummary" class="muted"></div>
+      <div id="answerCardGrid" class="answer-card-grid"></div>
+    </div>
+  </div>
+
+  <div id="favoriteFolderOverlay" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <p class="section-kicker">收藏夹</p>
+          <h2 id="favoriteFolderTitle">收藏到题库收藏夹</h2>
+        </div>
+        <button id="closeFavoriteFolderBtn" class="ghost" type="button">关闭</button>
+      </div>
+      <p id="favoriteFolderHint" class="muted"></p>
+      <label for="favoriteFolderSelect">选择收藏夹</label>
+      <select id="favoriteFolderSelect"></select>
+      <label for="newFavoriteFolderName">新建收藏夹</label>
+      <input id="newFavoriteFolderName" type="text" placeholder="可选：输入名称后保存到新收藏夹" />
+      <div class="button-row">
+        <button id="saveFavoriteFolderBtn" type="button">保存收藏</button>
+        <button id="removeFavoriteFolderBtn" class="danger" type="button">取消本题收藏</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
-  <script src="./app.js"></script>
+  <script src="./app.js?v=7"></script>
 </body>
 </html>
