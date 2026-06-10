@@ -1,14 +1,14 @@
 {
   "name": "本地刷题",
   "short_name": "本地刷题",
-  "description": "无需账号、题库只保存在当前浏览器的本地刷题工具。",
+  "description": "无账号、无后端、题库只保存在当前浏览器的本地刷题 PWA。",
   "lang": "zh-CN",
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#f3f5fb",
+  "background_color": "#f4f6fb",
   "theme_color": "#3157d5",
   "icons": [
     {

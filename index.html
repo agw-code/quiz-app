@@ -12,7 +12,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=8" />
+  <link rel="stylesheet" href="./styles.css?v=9" />
 </head>
 <body>
   <header id="mainHeader" class="app-header">
@@ -183,44 +183,78 @@
           <button id="settingsReturnBtn" class="secondary hidden" type="button">返回刷题</button>
         </div>
 
-        <label for="autoNextDelay">答对后自动跳转时间</label>
-        <select id="autoNextDelay">
-          <option value="0">0 秒</option>
-          <option value="0.3">0.3 秒</option>
-          <option value="0.5">0.5 秒</option>
-          <option value="1">1 秒</option>
-          <option value="2">2 秒</option>
-        </select>
+        <div class="settings-group">
+          <h3>刷题行为</h3>
+          <label for="autoNextDelay">答对后自动跳转时间</label>
+          <select id="autoNextDelay">
+            <option value="0">0 秒</option>
+            <option value="0.3">0.3 秒</option>
+            <option value="0.5">0.5 秒</option>
+            <option value="1">1 秒</option>
+            <option value="2">2 秒</option>
+          </select>
 
-        <label class="switch-row" for="soundEnabled">
-          <span>
-            <strong>答题音效</strong>
-            <small>使用 Web Audio API 生成，不依赖外部音频文件</small>
-          </span>
-          <input id="soundEnabled" type="checkbox" />
-        </label>
+          <label class="switch-row" for="shuffleOptions">
+            <span>
+              <strong>选项乱序</strong>
+              <small>新开始的练习或考试会按题随机打乱选项显示顺序</small>
+            </span>
+            <input id="shuffleOptions" type="checkbox" />
+          </label>
+        </div>
 
-        <label for="soundVolume">音效音量</label>
-        <select id="soundVolume">
-          <option value="low">低</option>
-          <option value="medium">中</option>
-          <option value="high">高</option>
-        </select>
+        <div class="settings-group">
+          <h3>声音反馈</h3>
+          <label class="switch-row" for="soundEnabled">
+            <span>
+              <strong>答题音效</strong>
+              <small>使用 Web Audio API 生成，不依赖外部音频文件</small>
+            </span>
+            <input id="soundEnabled" type="checkbox" />
+          </label>
 
-        <label for="fontSize">字体大小</label>
-        <select id="fontSize">
-          <option value="small">小</option>
-          <option value="medium">中</option>
-          <option value="large">大</option>
-        </select>
+          <label for="soundVolume">音效音量</label>
+          <select id="soundVolume">
+            <option value="low">低</option>
+            <option value="medium">中</option>
+            <option value="high">高</option>
+          </select>
 
-        <label class="switch-row" for="shuffleOptions">
-          <span>
-            <strong>选项乱序</strong>
-            <small>新开始的练习或考试会按题随机打乱选项显示顺序</small>
-          </span>
-          <input id="shuffleOptions" type="checkbox" />
-        </label>
+          <label for="soundStyle">音效风格</label>
+          <select id="soundStyle">
+            <option value="crisp">默认清脆</option>
+            <option value="soft">柔和提示</option>
+            <option value="electronic">电子反馈</option>
+            <option value="upbeat">轻快反馈</option>
+            <option value="minimal">极简提示</option>
+          </select>
+        </div>
+
+        <div class="settings-group">
+          <h3>界面显示</h3>
+          <label for="themeSelect">皮肤 / 主题</label>
+          <select id="themeSelect">
+            <option value="fresh">默认清爽</option>
+            <option value="green">青绿护眼</option>
+            <option value="glass">蓝灰玻璃</option>
+            <option value="paper">暖白纸感</option>
+            <option value="dark">深色夜间</option>
+          </select>
+          <div class="theme-preview-strip" aria-hidden="true">
+            <span class="theme-dot theme-dot-fresh"></span>
+            <span class="theme-dot theme-dot-green"></span>
+            <span class="theme-dot theme-dot-glass"></span>
+            <span class="theme-dot theme-dot-paper"></span>
+            <span class="theme-dot theme-dot-dark"></span>
+          </div>
+
+          <label for="fontSize">字体大小</label>
+          <select id="fontSize">
+            <option value="small">小</option>
+            <option value="medium">中</option>
+            <option value="large">大</option>
+          </select>
+        </div>
 
         <div class="button-row">
           <button id="saveSettingsBtn" type="button">保存设置</button>
@@ -378,6 +412,6 @@
   </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
-  <script src="./app.js?v=8"></script>
+  <script src="./app.js?v=9"></script>
 </body>
 </html>

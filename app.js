@@ -8,7 +8,9 @@
     soundEnabled: true,
     fontSize: "medium",
     shuffleOptions: false,
-    soundVolume: "medium"
+    soundVolume: "medium",
+    soundStyle: "crisp",
+    theme: "fresh"
   };
 
   const OPTION_KEYS = ["A", "B", "C", "D"];
@@ -31,6 +33,8 @@
   let questionFormContext = {bankId: "", questionId: ""};
   let practiceSession = null;
   let swipeStart = null;
+  let practiceAnimating = false;
+  let practiceEnterClass = "";
   let deferredInstallPrompt = null;
   let toastTimer = null;
   let autoNextTimer = null;
@@ -180,6 +184,8 @@
     merged.fontSize = ["small", "medium", "large"].includes(merged.fontSize) ? merged.fontSize : "medium";
     merged.shuffleOptions = toBoolean(merged.shuffleOptions);
     merged.soundVolume = ["low", "medium", "high"].includes(merged.soundVolume) ? merged.soundVolume : "medium";
+    merged.soundStyle = ["crisp", "soft", "electronic", "upbeat", "minimal"].includes(merged.soundStyle) ? merged.soundStyle : "crisp";
+    merged.theme = ["fresh", "green", "glass", "paper", "dark"].includes(merged.theme) ? merged.theme : "fresh";
     return merged;
   }
 
@@ -410,6 +416,7 @@
 
   function applySettingsToBody() {
     document.body.dataset.fontSize = appState.settings.fontSize;
+    document.body.dataset.theme = appState.settings.theme;
   }
 
   function showPage(pageId) {
@@ -1192,7 +1199,7 @@
         </div>
 
         <div class="practice-body">
-          <article class="practice-card">
+          <article class="practice-card ${practiceEnterClass}">
             <div class="practice-meta">
               <span class="pill">题型：${escapeHtml(question.type || "single")}</span>
               <span class="pill">第 ${practiceSession.index + 1} / ${practiceSession.questions.length} 题</span>
@@ -1221,6 +1228,13 @@
         </div>
       </div>
     `;
+    if (practiceEnterClass) {
+      const card = container.querySelector(".practice-card");
+      card?.addEventListener("animationend", () => {
+        card.classList.remove(practiceEnterClass);
+        practiceEnterClass = "";
+      }, {once: true});
+    }
   }
 
   function renderPracticeOption(question, letter, answered) {
@@ -1351,6 +1365,7 @@
   function movePractice(delta, options = {}) {
     if (!practiceSession) return;
     clearAutoNextTimer();
+    if (practiceAnimating) return;
     const nextIndex = practiceSession.index + delta;
     if (nextIndex < 0) {
       showToast("当前是第一题。");
@@ -1360,9 +1375,29 @@
       showToast(options.fromAuto ? "当前是最后一题。" : "当前是最后一题，不能继续下一题。");
       return;
     }
-    practiceSession.index = nextIndex;
-    savePracticeProgress();
-    renderPracticePage();
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    const shouldAnimate = !reducedMotion && options.animate !== false;
+    const direction = delta > 0 ? "next" : "prev";
+
+    if (!shouldAnimate) {
+      practiceSession.index = nextIndex;
+      savePracticeProgress();
+      renderPracticePage();
+      return;
+    }
+
+    const currentCard = $("practiceContent")?.querySelector(".practice-card");
+    practiceAnimating = true;
+    currentCard?.classList.add(direction === "next" ? "slide-out-left" : "slide-out-right");
+    window.setTimeout(() => {
+      practiceSession.index = nextIndex;
+      savePracticeProgress();
+      practiceEnterClass = direction === "next" ? "slide-in-right" : "slide-in-left";
+      renderPracticePage();
+      window.setTimeout(() => {
+        practiceAnimating = false;
+      }, 230);
+    }, 110);
   }
 
   function backFromPractice() {
@@ -1507,6 +1542,8 @@
     $("autoNextDelay").value = String(appState.settings.autoNextDelay);
     $("soundEnabled").checked = appState.settings.soundEnabled;
     $("soundVolume").value = appState.settings.soundVolume;
+    $("soundStyle").value = appState.settings.soundStyle;
+    $("themeSelect").value = appState.settings.theme;
     $("fontSize").value = appState.settings.fontSize;
     $("shuffleOptions").checked = appState.settings.shuffleOptions;
     $("settingsReturnBtn").classList.toggle("hidden", settingsReturn !== "practice");
@@ -1517,6 +1554,8 @@
       autoNextDelay: Number($("autoNextDelay").value),
       soundEnabled: $("soundEnabled").checked,
       soundVolume: $("soundVolume").value,
+      soundStyle: $("soundStyle").value,
+      theme: $("themeSelect").value,
       fontSize: $("fontSize").value,
       shuffleOptions: $("shuffleOptions").checked
     });
@@ -1570,33 +1609,50 @@
       }
       const nowTime = audioContext.currentTime;
       const volume = {low: 0.1, medium: 0.18, high: 0.26}[appState.settings.soundVolume] || 0.18;
+      const style = getSoundStylePattern(appState.settings.soundStyle, isCorrect);
       const gain = audioContext.createGain();
       const osc = audioContext.createOscillator();
       const secondOsc = audioContext.createOscillator();
-      osc.type = "sine";
-      secondOsc.type = isCorrect ? "triangle" : "sine";
-      osc.frequency.setValueAtTime(isCorrect ? 740 : 260, nowTime);
-      secondOsc.frequency.setValueAtTime(isCorrect ? 988 : 196, nowTime);
-      if (isCorrect) {
-        osc.frequency.exponentialRampToValueAtTime(988, nowTime + 0.11);
-        secondOsc.frequency.exponentialRampToValueAtTime(1318, nowTime + 0.16);
-      } else {
-        osc.frequency.exponentialRampToValueAtTime(180, nowTime + 0.18);
-        secondOsc.frequency.exponentialRampToValueAtTime(150, nowTime + 0.2);
-      }
+      osc.type = style.type;
+      secondOsc.type = style.secondType;
+      osc.frequency.setValueAtTime(style.start, nowTime);
+      secondOsc.frequency.setValueAtTime(style.secondStart, nowTime);
+      osc.frequency.exponentialRampToValueAtTime(style.end, nowTime + style.duration * 0.58);
+      secondOsc.frequency.exponentialRampToValueAtTime(style.secondEnd, nowTime + style.duration * 0.72);
       gain.gain.setValueAtTime(0.0001, nowTime);
       gain.gain.exponentialRampToValueAtTime(volume, nowTime + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, nowTime + (isCorrect ? 0.24 : 0.28));
+      gain.gain.exponentialRampToValueAtTime(0.0001, nowTime + style.duration);
       osc.connect(gain);
       secondOsc.connect(gain);
       gain.connect(audioContext.destination);
       osc.start(nowTime);
-      secondOsc.start(nowTime + (isCorrect ? 0.045 : 0.025));
-      osc.stop(nowTime + (isCorrect ? 0.24 : 0.28));
-      secondOsc.stop(nowTime + (isCorrect ? 0.25 : 0.3));
+      secondOsc.start(nowTime + style.offset);
+      osc.stop(nowTime + style.duration + 0.02);
+      secondOsc.stop(nowTime + style.duration + 0.03);
     } catch (error) {
       // Audio is optional; browser policies may block it.
     }
+  }
+
+  function getSoundStylePattern(style, isCorrect) {
+    const patterns = {
+      crisp: isCorrect
+        ? {type: "sine", secondType: "triangle", start: 740, end: 988, secondStart: 988, secondEnd: 1318, duration: 0.24, offset: 0.045}
+        : {type: "sine", secondType: "sine", start: 260, end: 180, secondStart: 196, secondEnd: 150, duration: 0.28, offset: 0.025},
+      soft: isCorrect
+        ? {type: "sine", secondType: "sine", start: 520, end: 700, secondStart: 660, secondEnd: 880, duration: 0.3, offset: 0.055}
+        : {type: "sine", secondType: "sine", start: 230, end: 190, secondStart: 174, secondEnd: 146, duration: 0.32, offset: 0.035},
+      electronic: isCorrect
+        ? {type: "square", secondType: "triangle", start: 880, end: 1320, secondStart: 660, secondEnd: 990, duration: 0.18, offset: 0.035}
+        : {type: "sawtooth", secondType: "square", start: 300, end: 210, secondStart: 240, secondEnd: 160, duration: 0.22, offset: 0.02},
+      upbeat: isCorrect
+        ? {type: "triangle", secondType: "triangle", start: 660, end: 1046, secondStart: 880, secondEnd: 1396, duration: 0.26, offset: 0.06}
+        : {type: "triangle", secondType: "sine", start: 260, end: 220, secondStart: 196, secondEnd: 174, duration: 0.25, offset: 0.035},
+      minimal: isCorrect
+        ? {type: "sine", secondType: "sine", start: 720, end: 720, secondStart: 960, secondEnd: 960, duration: 0.16, offset: 0.04}
+        : {type: "sine", secondType: "sine", start: 220, end: 220, secondStart: 180, secondEnd: 180, duration: 0.18, offset: 0.03}
+    };
+    return patterns[style] || patterns.crisp;
   }
 
   function renderExamConfigPage() {
@@ -2159,7 +2215,7 @@
     $("saveSettingsBtn").addEventListener("click", saveSettingsFromForm);
     $("settingsReturnBtn").addEventListener("click", returnFromSettings);
     $("clearPracticeProgressBtn").addEventListener("click", clearAllPracticeProgress);
-    ["autoNextDelay", "soundEnabled", "soundVolume", "fontSize", "shuffleOptions"].forEach((id) => {
+    ["autoNextDelay", "soundEnabled", "soundVolume", "soundStyle", "themeSelect", "fontSize", "shuffleOptions"].forEach((id) => {
       $(id).addEventListener("change", saveSettingsFromForm);
     });
 
