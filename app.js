@@ -25,9 +25,12 @@
   let examReviewTab = "all";
   let favoriteFoldersBankId = "";
   let activeFavoriteQuestion = null;
+  let bankSearchExpanded = false;
+  let bankSearchKeyword = "";
   let settingsReturn = "";
   let questionFormContext = {bankId: "", questionId: ""};
   let practiceSession = null;
+  let swipeStart = null;
   let deferredInstallPrompt = null;
   let toastTimer = null;
   let autoNextTimer = null;
@@ -487,7 +490,14 @@
 
   function renderBankList() {
     const container = $("bankList");
-    $("bankListSummary").textContent = `${appState.banks.length} 个题库`;
+    renderBankSearchBar();
+    const keyword = bankSearchKeyword.trim().toLowerCase();
+    const list = keyword
+      ? appState.banks.filter((bank) => bank.name.toLowerCase().includes(keyword))
+      : appState.banks;
+    $("bankListSummary").textContent = keyword
+      ? `${list.length} / ${appState.banks.length} 个题库`
+      : `${appState.banks.length} 个题库`;
 
     if (!appState.banks.length) {
       container.innerHTML = `
@@ -498,7 +508,12 @@
       return;
     }
 
-    container.innerHTML = appState.banks.map((bank) => {
+    if (!list.length) {
+      container.innerHTML = `<div class="empty-state">没有找到匹配的题库。</div>`;
+      return;
+    }
+
+    container.innerHTML = list.map((bank) => {
       const stats = getBankStats(bank);
       const active = bank.id === appState.activeBankId ? `<span class="pill">当前</span>` : "";
       return `
@@ -515,10 +530,33 @@
             <span>错题数 ${stats.wrong}</span>
             <span>收藏数 ${stats.favorite}</span>
           </div>
-          <button type="button" data-bank-action="open" data-bank-id="${escapeAttribute(bank.id)}">进入题库</button>
+          <div class="bank-card-actions">
+            <button type="button" data-bank-action="open" data-bank-id="${escapeAttribute(bank.id)}">进入题库</button>
+            <button class="secondary" type="button" data-bank-action="rename" data-bank-id="${escapeAttribute(bank.id)}">重命名</button>
+          </div>
         </article>
       `;
     }).join("");
+  }
+
+  function renderBankSearchBar() {
+    const bar = $("bankSearchBar");
+    if (!bar) return;
+    if (!bankSearchExpanded) {
+      bar.innerHTML = `
+        <button class="bank-search-icon" type="button" data-bank-search-action="toggle" aria-label="搜索题库">⌕</button>
+        ${bankSearchKeyword ? `<span class="pill">筛选：${escapeHtml(bankSearchKeyword)}</span>` : ""}
+      `;
+      return;
+    }
+    bar.innerHTML = `
+      <div class="bank-search-expanded">
+        <input id="bankSearchInput" type="search" value="${escapeAttribute(bankSearchKeyword)}" placeholder="搜索题库名称" autocomplete="off" />
+        <button class="secondary" type="button" data-bank-search-action="clear">清除</button>
+        <button class="ghost" type="button" data-bank-search-action="close">收起</button>
+      </div>
+    `;
+    $("bankSearchInput")?.focus();
   }
 
   function openBankDetail(bankId) {
@@ -551,7 +589,10 @@
           <h2>${escapeHtml(bank.name)}</h2>
           <p class="muted">总题数 ${stats.total} · 错题数 ${stats.wrong} · 收藏数 ${stats.favorite}</p>
         </div>
-        <button class="secondary" type="button" data-detail-action="add-question">添加题目</button>
+        <div class="detail-head-actions">
+          <button class="secondary" type="button" data-detail-action="rename-bank">重命名</button>
+          <button class="secondary" type="button" data-detail-action="add-question">添加题目</button>
+        </div>
       </div>
 
       <div class="detail-module-grid">
@@ -644,10 +685,61 @@
   }
 
   function handleBankListClick(event) {
-    const button = event.target.closest("[data-bank-action='open']");
+    const actionButton = event.target.closest("[data-bank-action]");
+    if (actionButton?.dataset.bankAction === "rename") {
+      renameBank(actionButton.dataset.bankId);
+      return;
+    }
+    const button = actionButton?.dataset.bankAction === "open" ? actionButton : null;
     const card = event.target.closest(".bank-card");
     const bankId = button?.dataset.bankId || card?.dataset.bankId;
     if (bankId) openBankDetail(bankId);
+  }
+
+  function renameBank(bankId) {
+    const bank = getBank(bankId);
+    if (!bank) return;
+    const nextName = prompt("请输入新的题库名称：", bank.name);
+    if (nextName === null) return;
+    const name = nextName.trim();
+    if (!name) {
+      showToast("题库名称不能为空。");
+      return;
+    }
+    bank.name = name;
+    bank.updatedAt = now();
+    appState.examRecords.forEach((record) => {
+      if (record.bankId === bank.id) record.bankName = name;
+    });
+    saveState();
+    renderHeaderStats();
+    renderBankPage();
+    showToast("题库已重命名。");
+  }
+
+  function handleBankSearchClick(event) {
+    const button = event.target.closest("[data-bank-search-action]");
+    if (!button) return;
+    const action = button.dataset.bankSearchAction;
+    if (action === "toggle") {
+      bankSearchExpanded = true;
+      renderBankPage();
+    }
+    if (action === "clear") {
+      bankSearchKeyword = "";
+      bankSearchExpanded = true;
+      renderBankPage();
+    }
+    if (action === "close") {
+      bankSearchExpanded = false;
+      renderBankPage();
+    }
+  }
+
+  function handleBankSearchInput(event) {
+    if (event.target.id !== "bankSearchInput") return;
+    bankSearchKeyword = event.target.value;
+    renderBankList();
   }
 
   function handleBankDetailClick(event) {
@@ -657,6 +749,7 @@
     if (!bank) return;
     const action = button.dataset.detailAction;
 
+    if (action === "rename-bank") renameBank(bank.id);
     if (action === "add-question") openQuestionForm(bank.id, "");
     if (action === "practice-sequential") startPracticeSession(bank.id, "顺序练习", [...bank.questions], {modeKey: "sequential"});
     if (action === "practice-random") startPracticeSession(bank.id, "随机练习", shuffle([...bank.questions]), {modeKey: "random"});
@@ -1117,11 +1210,13 @@
 
         <div class="practice-actions">
           <div class="practice-actions-inner ${practiceSession.isExam ? "has-submit" : ""}">
-            <button class="ghost" type="button" data-practice-action="prev">上一题</button>
-            <button class="secondary" type="button" data-practice-action="favorite">${question.isFavorite ? "已收藏" : "收藏"}</button>
-            <button class="secondary" type="button" data-practice-action="card">答题卡</button>
-            <button type="button" data-practice-action="next">下一题</button>
-            ${practiceSession.isExam ? `<button class="danger" type="button" data-practice-action="submit-exam">交卷</button>` : ""}
+            <button class="ghost nav-hot-button nav-prev" type="button" data-practice-action="prev">← 上一题</button>
+            <div class="practice-secondary-actions">
+              <button class="secondary" type="button" data-practice-action="favorite">${question.isFavorite ? "已收藏" : "收藏"}</button>
+              <button class="secondary" type="button" data-practice-action="card">答题卡</button>
+              ${practiceSession.isExam ? `<button class="danger" type="button" data-practice-action="submit-exam">交卷</button>` : ""}
+            </div>
+            <button class="nav-hot-button nav-next" type="button" data-practice-action="next">下一题 →</button>
           </div>
         </div>
       </div>
@@ -1184,6 +1279,37 @@
     if (action === "favorite") toggleCurrentFavorite();
     if (action === "card") openAnswerCard();
     if (action === "submit-exam") submitExam();
+  }
+
+  function shouldIgnoreSwipeTarget(target) {
+    return Boolean(target.closest("button, input, select, textarea, label, .option-btn, .modal-card"));
+  }
+
+  function handleSwipeStart(event) {
+    if (!practiceSession || event.touches.length !== 1 || shouldIgnoreSwipeTarget(event.target)) {
+      swipeStart = null;
+      return;
+    }
+    const touch = event.touches[0];
+    swipeStart = {
+      x: touch.clientX,
+      y: touch.clientY,
+      time: now()
+    };
+  }
+
+  function handleSwipeEnd(event) {
+    if (!practiceSession || !swipeStart || event.changedTouches.length !== 1) return;
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - swipeStart.x;
+    const dy = touch.clientY - swipeStart.y;
+    const elapsed = now() - swipeStart.time;
+    swipeStart = null;
+
+    const absX = Math.abs(dx);
+    const absY = Math.abs(dy);
+    if (elapsed > 700 || absX < 72 || absX < absY * 1.45) return;
+    movePractice(dx < 0 ? 1 : -1);
   }
 
   function answerCurrentQuestion(choice) {
@@ -1994,6 +2120,8 @@
   function bindEvents() {
     $("quickCreateBankBtn").addEventListener("click", handleQuickCreateBank);
     $("bankList").addEventListener("click", handleBankListClick);
+    $("bankSearchBar").addEventListener("click", handleBankSearchClick);
+    $("bankSearchBar").addEventListener("input", handleBankSearchInput);
     $("bankDetailContent").addEventListener("click", handleBankDetailClick);
     $("backToBankListBtn").addEventListener("click", () => {
       bankView = "list";
@@ -2036,6 +2164,8 @@
     });
 
     $("practiceContent").addEventListener("click", handlePracticeClick);
+    $("practiceContent").addEventListener("touchstart", handleSwipeStart, {passive: true});
+    $("practiceContent").addEventListener("touchend", handleSwipeEnd, {passive: true});
     $("closeAnswerCardBtn").addEventListener("click", closeAnswerCard);
     $("answerCardOverlay").addEventListener("click", handleAnswerCardClick);
 

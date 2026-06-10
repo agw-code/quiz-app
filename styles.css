@@ -350,6 +350,41 @@ main {
   flex: 1;
 }
 
+.bank-search-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.55rem;
+  margin: 0.75rem 0;
+  min-height: 44px;
+}
+
+.bank-search-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 999px;
+  color: var(--primary);
+  background: var(--primary-soft);
+  font-size: 1.2rem;
+}
+
+.bank-search-expanded {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.detail-head-actions,
+.bank-card-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
 .quick-create button,
 .button-row button,
 .button-row .inline-file-button {
@@ -784,19 +819,27 @@ body.practice-mode main {
 
 .practice-actions-inner {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0.55rem;
-  width: min(780px, 100%);
+  grid-template-columns: minmax(118px, 1.35fr) minmax(150px, 1fr) minmax(118px, 1.35fr);
+  gap: 0.65rem;
+  width: min(820px, 100%);
 }
 
-.practice-actions-inner.has-submit {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+.practice-secondary-actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.45rem;
+  min-width: 0;
 }
 
 .practice-actions button {
   min-height: 48px;
   padding-inline: 0.45rem;
   font-size: 0.92rem;
+}
+
+.nav-hot-button {
+  min-height: 54px;
+  font-weight: 900;
 }
 
 .modal-overlay {
@@ -1054,32 +1097,81 @@ body.practice-mode main {
 
 .toast {
   position: fixed;
-  right: 1rem;
-  bottom: calc(var(--bottom-nav-height) + 1rem + env(safe-area-inset-bottom));
-  left: 1rem;
+  top: 50%;
+  left: 50%;
   z-index: 60;
-  width: min(480px, calc(100% - 2rem));
-  margin: 0 auto;
+  width: auto;
+  max-width: min(420px, calc(100% - 2rem));
   border-radius: 18px;
-  padding: 0.9rem 1rem;
+  padding: 0.72rem 1rem;
   color: #fff;
-  background: rgba(24, 32, 51, 0.94);
-  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.24);
+  background: rgba(24, 32, 51, 0.76);
+  box-shadow: 0 14px 38px rgba(15, 23, 42, 0.16);
+  translate: -50% -50%;
+  transform: translate3d(0, 0, 0);
   text-align: center;
+  line-height: 1.55;
+  pointer-events: none;
 }
 
 body.practice-mode .toast,
 body.settings-return .toast {
-  bottom: calc(1rem + env(safe-area-inset-bottom));
+  top: 50%;
 }
 
 @media (max-width: 720px) {
-  .stats-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  :root {
+    --bottom-nav-height: 68px;
   }
 
-  .stat-card-wide {
-    grid-column: span 2;
+  .app-header {
+    padding: max(0.55rem, env(safe-area-inset-top)) 0.75rem 0.35rem;
+  }
+
+  .brand-row {
+    align-items: center;
+  }
+
+  .eyebrow,
+  .header-copy {
+    display: none;
+  }
+
+  h1 {
+    margin-bottom: 0.15rem;
+    font-size: 1.35rem;
+    letter-spacing: -0.035em;
+  }
+
+  .install-btn {
+    padding: 0.5rem 0.7rem;
+    font-size: 0.84rem;
+  }
+
+  .stats-grid {
+    display: flex;
+    gap: 0.4rem;
+    overflow-x: auto;
+    margin-top: 0.45rem;
+    padding-bottom: 0.2rem;
+  }
+
+  .stat-card {
+    flex: 0 0 auto;
+    min-width: auto;
+    border-radius: 999px;
+    padding: 0.34rem 0.58rem;
+    box-shadow: none;
+  }
+
+  .stat-card strong {
+    display: inline;
+    margin-left: 0.18rem;
+    font-size: 0.86rem;
+  }
+
+  .stat-label {
+    font-size: 0.76rem;
   }
 
   .section-heading,
@@ -1109,7 +1201,163 @@ body.settings-return .toast {
 
   .practice-actions-inner,
   .practice-actions-inner.has-submit {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(96px, 1.15fr) minmax(118px, 0.9fr) minmax(96px, 1.15fr);
+    gap: 0.45rem;
+  }
+
+  .practice-secondary-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.35rem;
+  }
+
+  .practice-actions-inner.has-submit .practice-secondary-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .practice-actions {
+    padding: 0.55rem max(0.65rem, env(safe-area-inset-left)) calc(0.6rem + env(safe-area-inset-bottom)) max(0.65rem, env(safe-area-inset-right));
+  }
+
+  .practice-actions button {
+    min-height: 46px;
+    border-radius: 13px;
+    font-size: 0.84rem;
+  }
+
+  .nav-hot-button {
+    min-height: 56px;
+  }
+
+  .practice-body {
+    padding: 0.65rem 0.65rem calc(7.8rem + env(safe-area-inset-bottom));
+  }
+
+  .practice-top {
+    padding: calc(0.45rem + env(safe-area-inset-top)) 0.65rem 0.45rem;
+  }
+
+  .practice-top button {
+    padding: 0.48rem 0.58rem;
+    font-size: 0.82rem;
+  }
+
+  .practice-title strong {
+    font-size: 0.95rem;
+  }
+
+  .practice-title small {
+    font-size: 0.76rem;
+  }
+
+  .practice-card {
+    border-radius: 18px;
+    padding: 0.75rem;
+  }
+
+  .practice-meta {
+    gap: 0.32rem;
+    margin-bottom: 0.55rem;
+  }
+
+  .practice-meta .pill {
+    padding: 0.24rem 0.48rem;
+    font-size: 0.76rem;
+  }
+
+  .question-text {
+    margin: 0.75rem 0;
+    line-height: 1.62;
+  }
+
+  .bank-card-list {
+    gap: 0.55rem;
+  }
+
+  .bank-card,
+  .module-card,
+  .search-item,
+  .record-card,
+  .question-edit-card {
+    border-radius: 15px;
+    padding: 0.72rem;
+  }
+
+  .bank-card {
+    gap: 0.48rem;
+  }
+
+  .bank-name {
+    font-size: 1rem;
+  }
+
+  .bank-card .muted {
+    margin-bottom: 0;
+    font-size: 0.78rem;
+    line-height: 1.35;
+  }
+
+  .mini-stats {
+    gap: 0.32rem;
+  }
+
+  .mini-stats span,
+  .answer-state {
+    padding: 0.22rem 0.44rem;
+    font-size: 0.74rem;
+  }
+
+  .bank-card-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.45rem;
+  }
+
+  .bank-card-actions button {
+    min-height: 42px;
+    padding: 0.55rem 0.7rem;
+  }
+
+  .panel {
+    margin: 0.65rem 0;
+    border-radius: 18px;
+    padding: 0.78rem;
+  }
+
+  .section-heading {
+    margin-bottom: 0.65rem;
+  }
+
+  .quick-create {
+    gap: 0.45rem;
+  }
+
+  .quick-create input,
+  .quick-create button {
+    min-height: 42px;
+  }
+
+  .bank-search-bar {
+    justify-content: flex-start;
+    min-height: 38px;
+    margin: 0.45rem 0;
+  }
+
+  .bank-search-icon {
+    width: 38px;
+    height: 38px;
+  }
+
+  .bank-search-expanded {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .bank-search-expanded button {
+    padding: 0.55rem 0.65rem;
+  }
+
+  .bank-search-expanded button[data-bank-search-action="clear"] {
+    display: none;
   }
 
   .score-visual {
